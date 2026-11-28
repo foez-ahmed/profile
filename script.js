@@ -56,7 +56,11 @@ function initSiliconCanvas() {
   ];
 
   let walkers = [];
-  const MAX_WALKERS = 95;
+  let segments = [];
+  let vias = [];
+
+  const MAX_WALKERS = 65;
+  const MAX_SEGMENTS = 2200;
 
   function pickPaletteColor() {
     const r = Math.random();
@@ -106,23 +110,15 @@ function initSiliconCanvas() {
   }
 
   // Seed initial circuit walkers across the viewport
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < 20; i++) {
     spawn(Math.random() * W, Math.random() * H);
   }
 
-  function stepWalkers(decayAlpha) {
-    if (decayAlpha > 0) {
-      ctx.globalCompositeOperation = 'destination-out';
-      ctx.fillStyle = `rgba(0, 0, 0, ${decayAlpha})`;
-      ctx.fillRect(0, 0, W, H);
-      ctx.globalCompositeOperation = 'source-over';
-    }
-
-    if (walkers.length < 52 && Math.random() < 0.22) {
+  function stepSimulation() {
+    if (walkers.length < 36 && Math.random() < 0.22) {
       spawn();
     }
 
-    ctx.lineCap = 'round';
     const speed = 2.2;
 
     for (let i = 0; i < walkers.length; i++) {
@@ -131,14 +127,17 @@ function initSiliconCanvas() {
       const nx = w.x + dir[0] * speed;
       const ny = w.y + dir[1] * speed;
 
-      ctx.strokeStyle = `hsla(${w.hue}, ${w.sat}%, ${w.light}%, 0.52)`;
-      ctx.shadowColor = `hsla(${w.hue}, ${w.sat}%, ${w.light}%, 0.45)`;
-      ctx.shadowBlur = 8;
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(w.x, w.y);
-      ctx.lineTo(nx, ny);
-      ctx.stroke();
+      segments.push({
+        x1: w.x,
+        y1: w.y,
+        x2: nx,
+        y2: ny,
+        hue: w.hue,
+        sat: w.sat,
+        light: w.light,
+        age: 0,
+        maxAge: 58
+      });
 
       w.x = nx;
       w.y = ny;
@@ -150,10 +149,16 @@ function initSiliconCanvas() {
         w.step = 0;
 
         // Via dot at 45-deg bend
-        ctx.fillStyle = `hsla(${w.hue}, ${w.sat}%, ${w.light}%, 0.75)`;
-        ctx.beginPath();
-        ctx.arc(w.x, w.y, 2.2, 0, Math.PI * 2);
-        ctx.fill();
+        vias.push({
+          x: w.x,
+          y: w.y,
+          r: 2.2,
+          hue: w.hue,
+          sat: w.sat,
+          light: w.light,
+          age: 0,
+          maxAge: 68
+        });
 
         // Occasional orthogonal branch
         if (Math.random() < 0.18 && walkers.length < MAX_WALKERS) {
@@ -171,29 +176,111 @@ function initSiliconCanvas() {
       }
 
       if (w.life <= 0) {
-        ctx.fillStyle = `hsla(${w.hue}, ${w.sat}%, ${w.light}%, 0.85)`;
-        ctx.beginPath();
-        ctx.arc(w.x, w.y, 3.2, 0, Math.PI * 2);
-        ctx.fill();
+        vias.push({
+          x: w.x,
+          y: w.y,
+          r: 3.1,
+          hue: w.hue,
+          sat: w.sat,
+          light: w.light,
+          age: 0,
+          maxAge: 72
+        });
       }
     }
 
-    ctx.shadowBlur = 0;
     walkers = walkers.filter(
       (w) =>
         w.life > 0 && w.x > -24 && w.x < W + 24 && w.y > -24 && w.y < H + 24
     );
+
+    if (segments.length > MAX_SEGMENTS) {
+      segments = segments.slice(segments.length - MAX_SEGMENTS);
+    }
+
+    // Age and prune expired segments & via nodes
+    let sWrite = 0;
+    for (let i = 0; i < segments.length; i++) {
+      const s = segments[i];
+      s.age += 1;
+      if (s.age < s.maxAge) {
+        segments[sWrite++] = s;
+      }
+    }
+    segments.length = sWrite;
+
+    let vWrite = 0;
+    for (let i = 0; i < vias.length; i++) {
+      const v = vias[i];
+      v.age += 1;
+      if (v.age < v.maxAge) {
+        vias[vWrite++] = v;
+      }
+    }
+    vias.length = vWrite;
+  }
+
+  function drawScene() {
+    ctx.clearRect(0, 0, W, H);
+    ctx.lineCap = 'round';
+
+    // Draw fading trace segments (soft halo + crisp core, zero ghost residue)
+    for (let i = 0; i < segments.length; i++) {
+      const s = segments[i];
+      const fade = Math.pow(1 - s.age / s.maxAge, 1.8);
+
+      ctx.strokeStyle = `hsla(${s.hue}, ${s.sat}%, ${s.light}%, ${(0.14 * fade).toFixed(3)})`;
+      ctx.lineWidth = 3.4;
+      ctx.beginPath();
+      ctx.moveTo(s.x1, s.y1);
+      ctx.lineTo(s.x2, s.y2);
+      ctx.stroke();
+
+      ctx.strokeStyle = `hsla(${s.hue}, ${s.sat}%, ${s.light}%, ${(0.56 * fade).toFixed(3)})`;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(s.x1, s.y1);
+      ctx.lineTo(s.x2, s.y2);
+      ctx.stroke();
+    }
+
+    // Draw fading via pads
+    for (let i = 0; i < vias.length; i++) {
+      const v = vias[i];
+      const fade = Math.pow(1 - v.age / v.maxAge, 1.8);
+
+      ctx.fillStyle = `hsla(${v.hue}, ${v.sat}%, ${v.light}%, ${(0.18 * fade).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(v.x, v.y, v.r * 2.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = `hsla(${v.hue}, ${v.sat}%, ${v.light}%, ${(0.78 * fade).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(v.x, v.y, v.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Draw luminous leading head dot for each active walker
+    for (let i = 0; i < walkers.length; i++) {
+      const w = walkers[i];
+      ctx.fillStyle = `hsla(${w.hue}, ${w.sat}%, ${w.light}%, 0.9)`;
+      ctx.beginPath();
+      ctx.arc(w.x, w.y, 2.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   function renderStaticCircuit() {
-    ctx.clearRect(0, 0, W, H);
     walkers = [];
-    for (let i = 0; i < 26; i++) {
+    segments = [];
+    vias = [];
+    for (let i = 0; i < 20; i++) {
       spawn(Math.random() * W, Math.random() * H);
     }
-    for (let f = 0; f < 110; f++) {
-      stepWalkers(0.014);
+    for (let f = 0; f < 55; f++) {
+      stepSimulation();
     }
+    drawScene();
   }
 
   if (prefersReducedMotion) {
@@ -228,7 +315,8 @@ function initSiliconCanvas() {
   });
 
   function tick() {
-    stepWalkers(0.048);
+    stepSimulation();
+    drawScene();
     requestAnimationFrame(tick);
   }
 
