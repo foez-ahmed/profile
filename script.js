@@ -1,6 +1,6 @@
 /**
  * FOEZ AHMED — LEAD RTL DESIGN & VERIFICATION PORTFOLIO
- * Google Antigravity Inspired Interactive White Theme Engine
+ * Google Antigravity Inspired Light Theme + Reactive Circuit-Walker Engine
  */
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -11,118 +11,228 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 /* ==========================================================================
-   1. SILICON CANVAS: LIGHT THEME PCB & TRACE EMITTER
+   1. SILICON CANVAS: REACTIVE OCTILINEAR CIRCUIT-WALKER (LIGHT THEME)
    ========================================================================== */
 function initSiliconCanvas() {
   const canvas = document.getElementById('silicon-canvas');
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
+  if (!ctx) return;
 
-  let width = (canvas.width = window.innerWidth);
-  let height = (canvas.height = window.innerHeight);
+  const prefersReducedMotion = window.matchMedia(
+    '(prefers-reduced-motion: reduce)'
+  ).matches;
 
+  let W = window.innerWidth;
+  let H = window.innerHeight;
+  let DPR = Math.min(window.devicePixelRatio || 1, 2);
+
+  function resizeCanvas() {
+    W = window.innerWidth;
+    H = window.innerHeight;
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.floor(W * DPR);
+    canvas.height = Math.floor(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+  }
+
+  resizeCanvas();
   window.addEventListener('resize', () => {
-    width = canvas.width = window.innerWidth;
-    height = canvas.height = window.innerHeight;
-    initTraces();
+    resizeCanvas();
+    if (prefersReducedMotion) renderStaticCircuit();
   });
 
-  const mouse = { x: -1000, y: -1000 };
-  window.addEventListener('mousemove', (e) => {
-    mouse.x = e.clientX;
-    mouse.y = e.clientY;
-  });
+  // 8 octilinear routing directions (0, 45, 90, ... deg)
+  const dirs = [
+    [1, 0],
+    [1, 1],
+    [0, 1],
+    [-1, 1],
+    [-1, 0],
+    [-1, -1],
+    [0, -1],
+    [1, -1]
+  ];
 
-  const traces = [];
-  const traceCount = Math.floor(Math.min(width, height) / 36);
+  let walkers = [];
+  const MAX_WALKERS = 95;
 
-  class TraceNode {
-    constructor() {
-      this.reset();
+  function pickPaletteColor() {
+    const r = Math.random();
+    if (r < 0.55) {
+      // Google Antigravity Blue
+      return {
+        hue: 212 + Math.random() * 10,
+        sat: 86,
+        light: 50
+      };
+    }
+    if (r < 0.85) {
+      // Electric Cyan-Teal
+      return {
+        hue: 186 + Math.random() * 12,
+        sat: 88,
+        light: 42
+      };
+    }
+    // Indigo-Violet Accent
+    return {
+      hue: 242 + Math.random() * 14,
+      sat: 76,
+      light: 56
+    };
+  }
+
+  function spawn(px, py, forcedPalette, forcedDir) {
+    if (walkers.length >= MAX_WALKERS) return;
+    if (px === undefined || py === undefined) {
+      const edge = (Math.random() * 4) | 0;
+      px = edge === 0 ? 0 : edge === 1 ? W : Math.random() * W;
+      py = edge === 2 ? 0 : edge === 3 ? H : Math.random() * H;
+    }
+    const palette = forcedPalette || pickPaletteColor();
+    const d = forcedDir !== undefined ? forcedDir : (Math.random() * 8) | 0;
+    walkers.push({
+      x: px,
+      y: py,
+      d,
+      life: 110 + Math.random() * 210,
+      hue: palette.hue,
+      sat: palette.sat,
+      light: palette.light,
+      step: 0
+    });
+  }
+
+  // Seed initial circuit walkers across the viewport
+  for (let i = 0; i < 26; i++) {
+    spawn(Math.random() * W, Math.random() * H);
+  }
+
+  function stepWalkers(decayAlpha) {
+    if (decayAlpha > 0) {
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.fillStyle = `rgba(0, 0, 0, ${decayAlpha})`;
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalCompositeOperation = 'source-over';
     }
 
-    reset() {
-      this.x = Math.random() * width;
-      this.y = Math.random() * height;
-      this.length = 80 + Math.random() * 140;
-      // Traces route at semiconductor angles (0, 45, 90, 135 deg)
-      const angles = [0, Math.PI / 4, Math.PI / 2, (3 * Math.PI) / 4, Math.PI];
-      this.angle = angles[Math.floor(Math.random() * angles.length)];
-      this.speed = 0.5 + Math.random() * 1.2;
-      this.progress = Math.random();
-      // Google blue & cyan pulse colors for light background
-      this.color = Math.random() > 0.4 ? 'rgba(26, 115, 232, ' : 'rgba(0, 180, 216, ';
-      this.viaRadius = 1.5 + Math.random() * 2;
+    if (walkers.length < 52 && Math.random() < 0.22) {
+      spawn();
     }
 
-    update() {
-      this.progress += 0.005 * this.speed;
-      if (this.progress > 1) {
-        this.progress = 0;
-      }
-    }
+    ctx.lineCap = 'round';
+    const speed = 2.2;
 
-    draw() {
-      const endX = this.x + Math.cos(this.angle) * this.length;
-      const endY = this.y + Math.sin(this.angle) * this.length;
+    for (let i = 0; i < walkers.length; i++) {
+      const w = walkers[i];
+      const dir = dirs[w.d];
+      const nx = w.x + dir[0] * speed;
+      const ny = w.y + dir[1] * speed;
 
-      // Draw subtle slate-gray trace line
+      ctx.strokeStyle = `hsla(${w.hue}, ${w.sat}%, ${w.light}%, 0.52)`;
+      ctx.shadowColor = `hsla(${w.hue}, ${w.sat}%, ${w.light}%, 0.45)`;
+      ctx.shadowBlur = 8;
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.moveTo(this.x, this.y);
-      ctx.lineTo(endX, endY);
-      ctx.strokeStyle = 'rgba(74, 85, 104, 0.04)';
-      ctx.lineWidth = 1;
+      ctx.moveTo(w.x, w.y);
+      ctx.lineTo(nx, ny);
       ctx.stroke();
 
-      // Via pads
-      ctx.beginPath();
-      ctx.arc(this.x, this.y, this.viaRadius, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(26, 115, 232, 0.08)';
-      ctx.fill();
+      w.x = nx;
+      w.y = ny;
+      w.life -= 1;
+      w.step += 1;
 
-      // Electron pulse calculation
-      const currentX = this.x + Math.cos(this.angle) * (this.length * this.progress);
-      const currentY = this.y + Math.sin(this.angle) * (this.length * this.progress);
+      if (w.step > 14 && Math.random() < 0.05) {
+        w.d = (w.d + (Math.random() < 0.5 ? 1 : 7)) % 8;
+        w.step = 0;
 
-      const dist = Math.hypot(mouse.x - currentX, mouse.y - currentY);
-      const mouseInfluence = Math.max(0, 1 - dist / 220);
+        // Via dot at 45-deg bend
+        ctx.fillStyle = `hsla(${w.hue}, ${w.sat}%, ${w.light}%, 0.75)`;
+        ctx.beginPath();
+        ctx.arc(w.x, w.y, 2.2, 0, Math.PI * 2);
+        ctx.fill();
 
-      const pulseAlpha = 0.2 + mouseInfluence * 0.75;
-      const pulseSize = 2 + mouseInfluence * 3;
-
-      ctx.beginPath();
-      ctx.arc(currentX, currentY, pulseSize, 0, Math.PI * 2);
-      ctx.fillStyle = `${this.color}${pulseAlpha})`;
-      if (mouseInfluence > 0.1) {
-        ctx.shadowBlur = 10 * mouseInfluence;
-        ctx.shadowColor = '#1a73e8';
+        // Occasional orthogonal branch
+        if (Math.random() < 0.18 && walkers.length < MAX_WALKERS) {
+          walkers.push({
+            x: w.x,
+            y: w.y,
+            d: (w.d + 2) % 8,
+            life: w.life * 0.6,
+            hue: w.hue,
+            sat: w.sat,
+            light: w.light,
+            step: 0
+          });
+        }
       }
-      ctx.fill();
-      ctx.shadowBlur = 0;
+
+      if (w.life <= 0) {
+        ctx.fillStyle = `hsla(${w.hue}, ${w.sat}%, ${w.light}%, 0.85)`;
+        ctx.beginPath();
+        ctx.arc(w.x, w.y, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    ctx.shadowBlur = 0;
+    walkers = walkers.filter(
+      (w) =>
+        w.life > 0 && w.x > -24 && w.x < W + 24 && w.y > -24 && w.y < H + 24
+    );
+  }
+
+  function renderStaticCircuit() {
+    ctx.clearRect(0, 0, W, H);
+    walkers = [];
+    for (let i = 0; i < 26; i++) {
+      spawn(Math.random() * W, Math.random() * H);
+    }
+    for (let f = 0; f < 110; f++) {
+      stepWalkers(0.014);
     }
   }
 
-  function initTraces() {
-    traces.length = 0;
-    for (let i = 0; i < traceCount; i++) {
-      traces.push(new TraceNode());
-    }
+  if (prefersReducedMotion) {
+    renderStaticCircuit();
+    return;
   }
 
-  initTraces();
+  // Cursor Reactivity: moving cursor spawns traces from pointer
+  let lastMoveSpawn = 0;
+  window.addEventListener(
+    'mousemove',
+    (e) => {
+      const now = performance.now();
+      if (now - lastMoveSpawn < 18) return;
+      if (Math.random() < 0.38) {
+        lastMoveSpawn = now;
+        spawn(e.clientX, e.clientY);
+      }
+    },
+    { passive: true }
+  );
 
-  function animate() {
-    ctx.clearRect(0, 0, width, height);
+  // Tactile click micro-burst: alternating blue and cyan octilinear traces
+  window.addEventListener('click', (e) => {
+    const blue = { hue: 215, sat: 86, light: 50 };
+    const cyan = { hue: 188, sat: 88, light: 42 };
+    const baseDir = (Math.random() * 8) | 0;
+    spawn(e.clientX, e.clientY, blue, baseDir);
+    spawn(e.clientX, e.clientY, cyan, (baseDir + 2) % 8);
+    spawn(e.clientX, e.clientY, blue, (baseDir + 4) % 8);
+    spawn(e.clientX, e.clientY, cyan, (baseDir + 6) % 8);
+  });
 
-    traces.forEach((trace) => {
-      trace.update();
-      trace.draw();
-    });
-
-    requestAnimationFrame(animate);
+  function tick() {
+    stepWalkers(0.048);
+    requestAnimationFrame(tick);
   }
 
-  animate();
+  tick();
 }
 
 /* ==========================================================================
@@ -207,7 +317,7 @@ const projectDetails = {
         <li><strong>RISC-V Computational IP:</strong> Parameterized RV32/RV64 arithmetic logic units (ALU) organized cleanly by opcode decode slices, designed for synthesis compatibility.</li>
         <li><strong>Community Mentorship:</strong> Guiding hundreds of hardware engineering students and engineers through RTL code reviews, verification challenges, and modern open-source toolchains.</li>
       </ul>
-      <p>Visit: <a href="https://squared-studio.cc" target="_blank" style="color:var(--google-blue); font-weight:600;">squared-studio.cc</a> and <a href="https://github.com/foez-ahmed" target="_blank" style="color:var(--google-blue); font-weight:600;">github.com/foez-ahmed</a></p>
+      <p>Visit: <a href="https://squared-studio.cc" target="_blank" rel="noopener noreferrer" style="color:var(--google-blue); font-weight:600;">squared-studio.cc</a> and <a href="https://github.com/foez-ahmed" target="_blank" rel="noopener noreferrer" style="color:var(--google-blue); font-weight:600;">github.com/foez-ahmed</a></p>
     `
   },
   'memory-controller': {
@@ -250,7 +360,7 @@ function openProjectModal(projectId) {
   const data = projectDetails[projectId];
   if (!modal || !content || !data) return;
 
-  const tagsHtml = data.tags.map(t => `<span class="chip-tag">${t}</span>`).join('');
+  const tagsHtml = data.tags.map((t) => `<span class="chip-tag">${t}</span>`).join('');
 
   content.innerHTML = `
     <div class="pill-tag pill-tag-blue" style="margin-bottom:0.75rem;">${data.badge}</div>
@@ -260,6 +370,7 @@ function openProjectModal(projectId) {
   `;
 
   modal.classList.add('active');
+  modal.setAttribute('aria-hidden', 'false');
   document.body.style.overflow = 'hidden';
 }
 
@@ -268,7 +379,10 @@ function initModals() {
   const projectCloseBtn = document.getElementById('modal-close');
 
   function closeProjectModal() {
-    if (projectModal) projectModal.classList.remove('active');
+    if (projectModal) {
+      projectModal.classList.remove('active');
+      projectModal.setAttribute('aria-hidden', 'true');
+    }
     document.body.style.overflow = '';
   }
 
@@ -291,13 +405,17 @@ function initModals() {
 function initContactAndCopy() {
   const copyBtn = document.getElementById('copy-email-btn');
   if (copyBtn) {
-    copyBtn.addEventListener('click', () => {
+    copyBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
       const email = 'foez.official@gmail.com';
-      navigator.clipboard.writeText(email).then(() => {
-        showToast('Email address copied to clipboard!');
-      }).catch(() => {
-        showToast('Direct: foez.official@gmail.com');
-      });
+      navigator.clipboard
+        .writeText(email)
+        .then(() => {
+          showToast('Email address copied to clipboard!');
+        })
+        .catch(() => {
+          showToast('Direct: foez.official@gmail.com');
+        });
     });
   }
 
@@ -310,8 +428,12 @@ function initContactAndCopy() {
       const topic = document.getElementById('form-topic').value;
       const msg = document.getElementById('form-message').value;
 
-      const subject = encodeURIComponent(`[Inquiry // ${topic.toUpperCase()}] From ${name}`);
-      const body = encodeURIComponent(`Sender: ${name} (${email})\n\nMessage:\n${msg}`);
+      const subject = encodeURIComponent(
+        `[Inquiry // ${topic.toUpperCase()}] From ${name}`
+      );
+      const body = encodeURIComponent(
+        `Sender: ${name} (${email})\n\nMessage:\n${msg}`
+      );
 
       showToast('Opening your default mail client...');
       setTimeout(() => {
@@ -352,6 +474,7 @@ function initNavigation() {
   const navLinks = document.querySelectorAll('.nav-link');
 
   window.addEventListener('scroll', () => {
+    if (!header) return;
     if (window.scrollY > 30) {
       header.classList.add('scrolled');
     } else {

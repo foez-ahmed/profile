@@ -116,7 +116,7 @@ body.antigravity-light {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Silicon Canvas Layer (Light Theme: Subtle silver traces with Google blue glow) */
+/* Silicon Canvas Layer (Light Theme: Reactive octilinear circuit traces) */
 #silicon-canvas {
   position: fixed;
   top: 0;
@@ -125,7 +125,7 @@ body.antigravity-light {
   height: 100vh;
   z-index: 0;
   pointer-events: none;
-  opacity: 0.65;
+  opacity: 0.78;
 }
 
 /* Ambient Soft Glow Accents */
@@ -612,7 +612,7 @@ strong {
 }
 
 .section-tinted {
-  background-color: var(--bg-tinted);
+  background-color: rgba(248, 250, 253, 0.8);
   border-top: 1px solid var(--border-subtle);
   border-bottom: 1px solid var(--border-subtle);
 }
